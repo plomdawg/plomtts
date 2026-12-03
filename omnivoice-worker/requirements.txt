@@ -1,0 +1,7 @@
+# plomtts-omnivoice worker. torch/torchaudio are installed separately in the
+# Dockerfile from the CUDA wheel index (see TORCH_INDEX there).
+omnivoice==0.2.1
+fastapi
+uvicorn[standard]
+python-multipart
+soundfile

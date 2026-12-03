@@ -5,8 +5,9 @@ fastapi
 uvicorn[standard]
 python-multipart
 
-# AI and TTS (Fish Audio S2 REST API speaks msgpack)
+# TTS backends: fish-speech REST speaks msgpack; the OmniVoice worker is HTTP
 msgpack
+httpx
 
 # Audio processing
 pydub

@@ -1,39 +1,51 @@
+# Reference deployment: plomtts API + OmniVoice worker (GPU).
+#   docker compose up -d --build     (or `make run` in this directory)
+# The worker downloads the OmniVoice weights on first start (~2-4 min to become
+# healthy); plomtts returns 503 for omnivoice requests until then.
 services:
-  fish-speech:
-    image: fishaudio/fish-speech:v1.5.1
-    ports:
-      - "7860:7860"
-    environment:
-      - GRADIO_SHOW_ERROR=true
-      - GRADIO_SERVER_NAME=0.0.0.0
-      - GRADIO_ALLOW_FLAGGING=never
-    deploy:
-      resources:
-        reservations:
-          devices: 
-            - driver: nvidia
-              count: all
-              capabilities: [gpu]
-    volumes:
-      - ./checkpoints:/opt/fish-speech/checkpoints
-    restart: unless-stopped
-
   plomtts:
     build: .
     ports:
       - "8420:8420"
     environment:
-      - PLOMTTS_HOST=0.0.0.0
-      - PLOMTTS_PORT=8420
-      - FISH_SPEECH_HOST=fish-speech
-      - FISH_SPEECH_PORT=7860
-      - PLOMTTS_VOICES_DIR=/app/voices
+      PLOMTTS_BACKEND: omnivoice # or "fish" (requests can override per call)
+      OMNIVOICE_URL: http://omnivoice:8080
+      # FISH_SPEECH_HOST: fish-speech   # only needed for the fish backend
+      # FISH_SPEECH_PORT: 8080
     volumes:
       - ./voices:/app/voices
-    depends_on:
-      - fish-speech
     restart: unless-stopped
 
+  omnivoice:
+    build: ../omnivoice-worker
+    volumes:
+      - omnivoice-cache:/cache # model weights + encoded voice prompts
+    restart: unless-stopped
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+  # Optional fish-speech backend (fish-speech 1.5 REST API). Download the
+  # fish-speech-1.5 checkpoint into ./checkpoints first.
+  # fish-speech:
+  #   image: fishaudio/fish-speech:v1.5.1
+  #   entrypoint: ["python", "tools/api_server.py", "--listen", "0.0.0.0:8080",
+  #     "--llama-checkpoint-path", "checkpoints/fish-speech-1.5",
+  #     "--decoder-checkpoint-path", "checkpoints/fish-speech-1.5/firefly-gan-vq-fsq-8x1024-21hz-generator.pth",
+  #     "--decoder-config-name", "firefly_gan_vq", "--half", "--compile"]
+  #   volumes:
+  #     - ./checkpoints:/opt/fish-speech/checkpoints
+  #   deploy:
+  #     resources:
+  #       reservations:
+  #         devices:
+  #           - driver: nvidia
+  #             count: 1
+  #             capabilities: [gpu]
+
 volumes:
-  voices:
-  checkpoints:
+  omnivoice-cache:

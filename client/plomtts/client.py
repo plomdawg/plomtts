@@ -163,19 +163,29 @@ class TTSClient:
     def generate_speech(
         self,
         text: str,
-        voice_id: str,
+        voice_id: Optional[str] = None,
         max_new_tokens: int = 0,
         chunk_length: int = 200,
         top_p: float = 0.7,
         repetition_penalty: float = 1.2,
         temperature: float = 0.7,
         seed: int = 0,
+        *,
+        instruct: Optional[str] = None,
+        backend: Optional[str] = None,
+        speed: Optional[float] = None,
+        num_step: Optional[int] = None,
     ) -> bytes:  # pylint: disable=too-many-arguments
         """Generate speech and return audio data.
 
         Args:
-            text: Text to convert to speech
-            voice_id: Voice ID to use
+            text: Text to convert to speech (may include [tags] like [laughter])
+            voice_id: Voice ID to clone (omit when using `instruct`)
+            instruct: [omnivoice] Design a voice instead, e.g.
+                "female, low pitch, british accent" (see get_instruct_options())
+            backend: "omnivoice" or "fish" (default: the server's default)
+            speed: [omnivoice] Speaking speed, 0.5-2.0
+            num_step: [omnivoice] Diffusion steps (16 faster, 32 default)
             max_new_tokens: Maximum new tokens (0 for auto)
             chunk_length: Chunk length for processing
             top_p: Top-p sampling parameter
@@ -191,6 +201,10 @@ class TTSClient:
             request_data = TTSRequest(
                 text=text,
                 voice_id=voice_id,
+                instruct=instruct,
+                backend=backend,  # type: ignore[arg-type]
+                speed=speed,
+                num_step=num_step,
                 max_new_tokens=max_new_tokens,
                 chunk_length=chunk_length,
                 top_p=top_p,
@@ -204,7 +218,7 @@ class TTSClient:
         response = self._make_request(
             "POST",
             "/tts",
-            json=request_data.model_dump(),
+            json=request_data.model_dump(exclude_none=True),
             headers={"Content-Type": "application/json"},
         )
 
@@ -219,13 +233,18 @@ class TTSClient:
         repetition_penalty: float = 1.2,
         temperature: float = 0.7,
         seed: int = 0,
+        *,
+        backend: Optional[str] = None,
+        speed: Optional[float] = None,
+        num_step: Optional[int] = None,
     ) -> bytes:  # pylint: disable=too-many-arguments
         """Generate a multi-speaker dialogue and return audio data.
 
         Args:
             turns: Ordered list of turns, each a dict {"voice_id": str, "text": str}
-                or a (voice_id, text) tuple. Each unique voice maps to one Fish Audio
-                S2 speaker; the whole dialogue is generated in a single call.
+                or a (voice_id, text) tuple. Turns are rendered in order and
+                stitched together with short pauses.
+            backend, speed, num_step: as in generate_speech().
             max_new_tokens, chunk_length, top_p, repetition_penalty, temperature, seed:
                 Shared sampling parameters.
 
@@ -238,7 +257,10 @@ class TTSClient:
         ]
         try:
             request_data = MultiTTSRequest(
-                turns=normalized,
+                turns=normalized,  # type: ignore[arg-type]
+                backend=backend,  # type: ignore[arg-type]
+                speed=speed,
+                num_step=num_step,
                 max_new_tokens=max_new_tokens,
                 chunk_length=chunk_length,
                 top_p=top_p,
@@ -252,14 +274,23 @@ class TTSClient:
         response = self._make_request(
             "POST",
             "/tts/multi",
-            json=request_data.model_dump(),
+            json=request_data.model_dump(exclude_none=True),
             headers={"Content-Type": "application/json"},
         )
 
         return response.content
 
+    def get_instruct_options(self) -> dict[str, Any]:
+        """Valid voice-design attributes for `instruct` (omnivoice backend)."""
+        response = self._make_request("GET", "/tts/instruct-options")
+        return dict(response.json())
+
     def save_speech_to_file(
-        self, text: str, voice_id: str, output_path: Union[str, Path], **kwargs
+        self,
+        text: str,
+        voice_id: Optional[str],
+        output_path: Union[str, Path],
+        **kwargs,
     ) -> Path:
         """Generate speech and save to file.
 

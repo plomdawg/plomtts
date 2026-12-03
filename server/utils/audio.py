@@ -1,6 +1,7 @@
 """Audio processing utilities."""
 
 import pathlib
+import subprocess
 
 from pydub import AudioSegment
 
@@ -44,3 +45,27 @@ def convert_to_format(
     except (FileNotFoundError, OSError, ValueError) as e:
         print(f"❌ Audio conversion failed: {e}")
         return False
+
+
+def find_reference_audio(voice_dir: pathlib.Path, voice_id: str) -> pathlib.Path:
+    """Locate a voice's reference sample (prefers WAV)."""
+    for ext in ("wav", "mp3", "flac", "ogg"):
+        candidate = voice_dir / f"{voice_id}.{ext}"
+        if candidate.exists():
+            return candidate
+    raise FileNotFoundError(f"Reference audio not found for voice: {voice_id}")
+
+
+def reference_clip(source: pathlib.Path, seconds: float, sample_rate: int = 0) -> bytes:
+    """Return the first `seconds` of `source` as mono WAV bytes (via ffmpeg).
+
+    Voice samples can be minutes long; engines clone from a short clip. Trimming on
+    the fly means the stored (often LFS-tracked) samples never need editing. The
+    output is deterministic for a given input, so engines can cache by content hash.
+    """
+    cmd = ["ffmpeg", "-v", "error", "-i", str(source), "-t", str(seconds), "-ac", "1"]
+    if sample_rate:
+        cmd += ["-ar", str(sample_rate)]
+    cmd += ["-map_metadata", "-1", "-fflags", "+bitexact", "-f", "wav", "-"]
+    result = subprocess.run(cmd, capture_output=True, check=True)
+    return result.stdout

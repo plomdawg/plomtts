@@ -7,8 +7,6 @@ from unittest.mock import patch
 
 import pytest
 import responses
-from requests.exceptions import ConnectionError, Timeout
-
 from plomtts import (
     TTSClient,
     TTSConnectionError,
@@ -18,6 +16,7 @@ from plomtts import (
     VoiceListResponse,
     VoiceResponse,
 )
+from requests.exceptions import ConnectionError, Timeout
 
 
 @pytest.fixture

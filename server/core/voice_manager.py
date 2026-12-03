@@ -145,6 +145,7 @@ class VoiceManager:
                 has_transcript=transcript is not None,
                 audio_format=audio_format,
                 created_at=datetime.now().isoformat(),
+                avatar_url=None,
             )
 
         except Exception as e:

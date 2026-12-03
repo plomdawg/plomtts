@@ -4,15 +4,14 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from server.api import tts, voices
+from server.core.backends import BACKENDS, get_backend
 from server.core.config import settings
-from server.core.fish_client import FishSpeechClient
 from server.core.voice_manager import VoiceManager
 
-# Create FastAPI app
 app = FastAPI(
     title="plomtts",
-    description="🎤 High-performance AI Text-to-Speech server powered by fish-speech",
-    version="0.1.0",
+    description="🎤 Self-hosted voice-cloning TTS server (OmniVoice / fish-speech)",
+    version="0.2.0",
     docs_url="/docs",
     redoc_url="/redoc",
 )
@@ -26,12 +25,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Include routers
 app.include_router(voices.router)
 app.include_router(tts.router)
 
-# Initialize components
-fish_client = FishSpeechClient()
 voice_manager = VoiceManager()
 
 
@@ -40,16 +36,24 @@ async def root():
     """Root endpoint with basic info."""
     return {
         "name": "plomtts",
-        "description": "🎤 AI Text-to-Speech server powered by fish-speech",
-        "version": "0.1.0",
+        "description": "🎤 Self-hosted voice-cloning TTS server",
+        "version": "0.2.0",
+        "default_backend": settings.BACKEND,
+        "backends": list(BACKENDS),
         "docs": "/docs",
     }
 
 
 @app.get("/health", tags=["health"])
 async def health():
-    """Health check endpoint."""
-    return {"status": "ok"}
+    """Liveness check. Static on purpose: it never touches the engines."""
+    return {"status": "ok", "default_backend": settings.BACKEND}
+
+
+@app.get("/health/backends", tags=["health"])
+def backend_health():
+    """Readiness of each configured backend (pings the engines)."""
+    return {name: get_backend(name).health() for name in BACKENDS}
 
 
 @app.on_event("startup")
@@ -57,14 +61,12 @@ async def startup_event():
     """Application startup event."""
     print("🚀 Starting plomtts server...")
     print(f"📁 Voices directory: {settings.VOICES_DIR}")
+    print(f"🎛️  Default backend: {settings.BACKEND}")
+    print(f"🧠 OmniVoice worker: {settings.OMNIVOICE_URL}")
     print(f"🐟 Fish-speech endpoint: {settings.fish_speech_url}")
-
-    # Ensure voices directory exists
     settings.VOICES_DIR.mkdir(parents=True, exist_ok=True)
-
-    # Log available voices
     all_voices = voice_manager.list_voices()
-    print(f"🎵 Found {len(all_voices)} voices: {[v.name for v in all_voices]}")
+    print(f"🎵 Found {len(all_voices)} voices")
 
 
 if __name__ == "__main__":
